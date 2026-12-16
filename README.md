@@ -29,6 +29,31 @@ no function injection or separate driver import is needed. SQLx passes the nativ
 DSN without its metadata prefix. Driver settings, including `parseTime`, are
 preserved rather than enabled implicitly.
 
+## Duplicate keys
+
+Importing this adapter registers a process-wide classifier for
+`*mysql.MySQLError` from `github.com/go-sql-driver/mysql`. It applies to SQLx
+execution through any driver alias, including builders using a standalone
+`*sql.Tx`. No connection option is required.
+
+```go
+_, err := db.Insert().Into("users").Columns("id", "name").Values(id, name).ExecContext(ctx)
+if errors.Is(err, sqlx.ErrDuplicateKey) {
+    return fmt.Errorf("user key already in use: %w", err)
+}
+return err
+```
+
+MySQL error 1062 covers both primary keys and unique indexes. Other errors,
+including other constraints with SQLSTATE `23000`, pass through unchanged.
+Use `errors.As` to recover the original driver error. For errors returned
+directly by `database/sql`, use `sqlx.ClassifyError(err)` before `errors.Is`.
+Importing only the driver leaves SQLx's duplicate key detection disabled.
+
+The optional integration test uses `SQLDB_TEST_MYSQL_DSN`. Select a database
+where the test user can create temporary tables. A DSN without a database
+still runs the time zone test and skips the duplicate key test.
+
 ## Time zone policy
 
 `ConfigureConnection` handles only `OptionLocation` (`*time.Location`). Unknown

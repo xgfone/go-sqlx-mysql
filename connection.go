@@ -9,18 +9,29 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
+	"github.com/xgfone/go-sqlx"
 	"github.com/xgfone/go-sqlx/dialect"
 )
 
 // Capture the system location before application startup replaces time.Local.
 var systemLocation = time.Local
 
-// Importing this package registers go-sql-driver/mysql's database/sql driver
-// and its connection configurer for the built-in MySQL dialect and driver "mysql".
+// Error classification follows the driver error type across all driver aliases.
 func init() {
 	if err := Register("mysql"); err != nil {
 		panic(err)
 	}
+	if err := sqlx.RegisterErrorClassifier(classifyError); err != nil {
+		panic(err)
+	}
+}
+
+func classifyError(err *mysql.MySQLError) error {
+	// SQLSTATE 23000 includes other constraint violations.
+	if err.Number == 1062 {
+		return sqlx.ErrDuplicateKey
+	}
+	return nil
 }
 
 // Register adds this configurer for another driver using the same native DSN and
